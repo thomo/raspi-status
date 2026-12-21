@@ -59,8 +59,7 @@ apt-get install -y \
     liblcms2-dev \
     libopenjp2-7 \
     libtiff6 \
-    curl \
-    jq
+    curl
 
 # Install uv if not already available
 if ! command -v uv &>/dev/null; then
