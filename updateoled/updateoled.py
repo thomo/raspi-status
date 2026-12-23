@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+import json
 import sys
 import time
 import subprocess
@@ -13,17 +14,18 @@ from PIL import ImageFont
 from pytz import timezone
 from dateutil.parser import parse
 
-def check_required_tools():
-    """Check if required command line tools are available."""
-    try:
-        subprocess.run(['jq', '--version'], capture_output=True, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        print("Error: 'jq' command not found. Please install it using:", file=sys.stderr)
-        print("  sudo apt-get install jq", file=sys.stderr)
-        sys.exit(1)
+TTN_URL = "https://mapper.packetbroker.net/api/v2/gateways/netID=000013,tenantID=ttn,id=eui-b827ebfffe06902a"
+TTN_INTERVAL = 20  # seconds between lookups
+TTN_TIMEOUT = 5  # seconds before a lookup is aborted
 
-# Check for required tools before starting
-check_required_tools()
+def fetch_ttn_last_seen():
+    """Return when Packet Broker last saw the gateway, in local time."""
+    result = subprocess.run(
+        ["curl", "-sS", "--fail", "--max-time", str(TTN_TIMEOUT), TTN_URL],
+        encoding='UTF-8', capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"curl exit code {result.returncode}")
+    return parse(json.loads(result.stdout)["updatedAt"]).astimezone(timezone('Europe/Berlin'))
 
 # Create the I2C interface
 i2c = busio.I2C(board.SCL, board.SDA)
@@ -80,6 +82,9 @@ x = 0
 # Load default font.
 font = ImageFont.load_default()
 
+ttn_last_seen = None  # last known value, kept when a lookup fails
+ttn_next_lookup = time.monotonic()
+
 while True:
     try:
         # Draw a black filled box to clear the image.
@@ -106,9 +111,12 @@ while True:
         cmd = "journalctl --since '-60sec' -t python | grep -a 'temperature,location=attic' | tail -1 | awk -F= '{printf \"%.1f\", $NF}'| tr -d '\n'"
         T_out = subprocess.run(cmd, shell = True, encoding = 'UTF-8', capture_output=True ).stdout
 
-        cmd = "curl -s https://mapper.packetbroker.net/api/v2/gateways/netID=000013,tenantID=ttn,id=eui-b827ebfffe06902a | jq -r '.updatedAt'"
-        TTNts = parse(subprocess.run(cmd, shell = True, encoding = 'UTF-8', capture_output=True ).stdout)
-        TTNts = TTNts.astimezone(timezone('Europe/Berlin'))
+        if time.monotonic() >= ttn_next_lookup:
+            ttn_next_lookup = time.monotonic() + TTN_INTERVAL
+            try:
+                ttn_last_seen = fetch_ttn_last_seen()
+            except Exception as e:
+                print(f"TTN lookup failed: {e!r}", file=sys.stderr, flush=True)
 
         # Write text
         y = top
@@ -132,7 +140,7 @@ while True:
         y += lineheight + 3
         draw_center(draw, y, "TTN-GW last seen")
         y += lineheight
-        draw_center(draw, y, str(TTNts.strftime("%Y-%m-%d %H:%M:%S")))
+        draw_center(draw, y, ttn_last_seen.strftime("%Y-%m-%d %H:%M:%S") if ttn_last_seen else "unknown")
 
         # Display image
         disp.image(image)
