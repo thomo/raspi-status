@@ -14,10 +14,6 @@ raspi-status/
 ├── updateoled/          # Python OLED display updater
 │   ├── updateoled.py
 │   └── updateoled.service
-├── sensorprobe/         # Go binary for sensor probing (cross-compiled for Raspberry Pi)
-│   ├── src/sensorprobe.go
-│   ├── build.sh
-│   └── README.md
 └── install.sh
 ```
 
@@ -26,8 +22,6 @@ raspi-status/
 1. **fetchsensors** reads connected sensors (DS18B20, HTU21/Si7021, BME280) on a configurable interval and publishes readings to an MQTT broker. See [fetchsensors/README.md](fetchsensors/README.md) for configuration and usage details.
 
 2. **updateoled** reads system metrics and sensor values and renders them on an SSD1306 OLED display. It runs independently of fetchsensors.
-
-3. **sensorprobe** is a Go binary that can be cross-compiled for the Raspberry Pi and deployed separately. See [sensorprobe/README.md](sensorprobe/README.md) for build and deployment instructions.
 
 Both `fetchsensors` and `updateoled` run as systemd services installed by `install.sh`.
 
